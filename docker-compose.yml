@@ -1,0 +1,169 @@
+services:
+  # ============================================================================
+  # API Gateway (nginx) - Port 3000
+  # ============================================================================
+  api-gateway:
+    build: ./api-gateway
+    container_name: xm-gateway
+    ports:
+      - "3000:80"
+    networks:
+      - xm-network
+    depends_on:
+      - user-auth-service
+      - user-management-service
+      - task-management-service
+      - llm-service
+      - monitoring-service
+    restart: unless-stopped
+
+  # ============================================================================
+  # RABBITMQ - Message Queue
+  # ============================================================================
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: xm-rabbitmq
+    environment:
+      - RABBITMQ_DEFAULT_USER=guest
+      - RABBITMQ_DEFAULT_PASS=guest
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    networks:
+      - xm-network
+    restart: unless-stopped
+    healthcheck:
+      test: rabbitmq-diagnostics -q ping
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ============================================================================
+  # MONGODB - Monitoring Database
+  # ============================================================================
+  mongodb:
+    image: mongo:7
+    container_name: xm-mongodb
+    environment:
+      - MONGO_INITDB_DATABASE=monitoring
+    volumes:
+      - mongodb-data:/data/db
+    networks:
+      - xm-network
+    restart: unless-stopped
+
+  # ============================================================================
+  # UAS - User Authentication Service (Go) - Port 3001
+  # Developer: Vivienne Wildi
+  # ============================================================================
+  user-auth-service:
+    build: ./user-auth-service
+    container_name: xm-uas
+    environment:
+      - PORT=3001
+      - DB_PATH=/data/userdb.sqlite
+      - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
+      - GIN_MODE=release
+    volumes:
+      - user-data:/data
+    networks:
+      - xm-network
+    depends_on:
+      - rabbitmq
+    restart: unless-stopped
+
+  # ============================================================================
+  # UMS - User Management Service (Oat++ C++) - Port 8081
+  # Developer: Amelie Pieren
+  # ============================================================================
+  user-management-service:
+    build: ./user-management-service
+    container_name: xm-ums
+    environment:
+      - PORT=8081
+      - DB_PATH=/data/userdb.sqlite
+    volumes:
+      - user-data:/data
+    networks:
+      - xm-network
+    restart: unless-stopped
+
+  # ============================================================================
+  # TMS - Task Management Service (Spring Boot) - Port 8080
+  # Developer: Abishan Kathirgamanathan
+  # ============================================================================
+  task-management-service:
+    build: ./task-management-service
+    container_name: xm-tms
+    environment:
+      - PORT=8080
+      - DB_PATH=/data/taskdb.sqlite
+      - RABBITMQ_HOST=rabbitmq
+      - LLM_SERVICE_URL=http://llm-service:9000
+    volumes:
+      - task-data:/data
+    networks:
+      - xm-network
+    depends_on:
+      - rabbitmq
+    restart: unless-stopped
+
+  # ============================================================================
+  # LLM Service (Spring Boot) - Port 9000
+  # Developer: Ivo Baumann
+  # ============================================================================
+  llm-service:
+    build: ./llm-service
+    container_name: xm-llm
+    environment:
+      - PORT=9000
+      - DB_PATH=/data/llmdb.sqlite
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+    volumes:
+      - llm-data:/data
+    networks:
+      - xm-network
+    restart: unless-stopped
+
+  # ============================================================================
+  # Monitoring Service (Go + MongoDB) - Port 8090
+  # Developer: Nicky Lopez
+  # ============================================================================
+  monitoring-service:
+    build: ./monitoring-service
+    container_name: xm-monitoring
+    environment:
+      - PORT=8090
+      - MONGODB_URL=mongodb://mongodb:27017
+      - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
+    networks:
+      - xm-network
+    depends_on:
+      - mongodb
+      - rabbitmq
+    restart: unless-stopped
+
+# ============================================================================
+# VOLUMES
+# ============================================================================
+volumes:
+  user-data:
+    name: xm-user-data
+  task-data:
+    name: xm-task-data
+  llm-data:
+    name: xm-llm-data
+  rabbitmq-data:
+    name: xm-rabbitmq-data
+  mongodb-data:
+    name: xm-mongodb-data
+
+# ============================================================================
+# NETWORKS
+# ============================================================================
+networks:
+  xm-network:
+    name: xm-network
+    driver: bridge
