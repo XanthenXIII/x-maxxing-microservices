@@ -111,6 +111,48 @@ services:
     restart: unless-stopped
 
   # ============================================================================
+  # OLLAMA - Local LLM runtime
+  # ============================================================================
+  ollama:
+    image: ollama/ollama:latest
+    container_name: xm-ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama-data:/root/.ollama
+    networks:
+      - xm-network
+    restart: unless-stopped
+    # GPU users: uncomment the deploy block (requires nvidia-container-toolkit)
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+  # Pulls the configured model on startup, then exits. Re-runs are no-ops
+  # because the model is cached in the ollama-data volume.
+  ollama-pull:
+    image: ollama/ollama:latest
+    container_name: xm-ollama-pull
+    depends_on:
+      - ollama
+    networks:
+      - xm-network
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        echo "Waiting for Ollama..." &&
+        until ollama list >/dev/null 2>&1; do sleep 1; done &&
+        echo "Pulling model: ${OLLAMA_MODEL:-llama3.2}" &&
+        ollama pull ${OLLAMA_MODEL:-llama3.2}
+    environment:
+      - OLLAMA_HOST=ollama:11434
+    restart: "no"
+
+  # ============================================================================
   # LLM Service (Spring Boot) - Port 9000
   # Developer: Ivo Baumann
   # ============================================================================
@@ -120,7 +162,10 @@ services:
     environment:
       - PORT=9000
       - DB_PATH=/data/llmdb.sqlite
-      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - OLLAMA_URL=${OLLAMA_URL:-http://ollama:11434}
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-llama3.2}
+    depends_on:
+      - ollama
     volumes:
       - llm-data:/data
     networks:
@@ -159,6 +204,8 @@ volumes:
     name: xm-rabbitmq-data
   mongodb-data:
     name: xm-mongodb-data
+  ollama-data:
+    name: xm-ollama-data
 
 # ============================================================================
 # NETWORKS

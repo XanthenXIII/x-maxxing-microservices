@@ -1,5 +1,5 @@
 import { Image, StyleSheet } from "react-native";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import ParallaxScrollView from "@/components/ParallaxScrollView";
 import { ThemedView } from "@/components/ThemedView";
 import { Button } from "react-native";
@@ -10,7 +10,6 @@ import { BlurredModal } from "@/components/blurModalComponent";
 import { router } from "expo-router";
 import { Colors } from "@/constants/Colors";
 import { deleteUser } from "@/utils/userManager";
-import { TextInput } from "react-native-gesture-handler";
 
 export default function HomeScreen() {
   const authContext = useContext(AuthContext);
@@ -81,13 +80,6 @@ export default function HomeScreen() {
         </ThemedView>
       </BlurredModal>
       <ThemedView style={{ maxWidth: 400, marginBottom: 60 }}>
-        <ThemedView style={{marginBottom: 32}}>
-        <ThemedText style={styles.sectionTitle}>API Key</ThemedText>
-          <TextInput
-            placeholder="Enter your API Key"
-            style={styles.input}
-          ></TextInput>
-        </ThemedView>
         <ThemedView>
           <ThemedText style={styles.sectionTitle}>Account Settings</ThemedText>
           <Button
